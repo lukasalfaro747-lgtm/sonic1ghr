@@ -1,0 +1,35 @@
+name: Compilar motor solo
+on: workflow_dispatch
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Crear Android del motor a partir del de AIR
+        run: |
+          D=Oxygen/oxygenengine/build/_android
+          rm -rf $D && cp -r Oxygen/sonic3air/build/_android $D
+          C=$D/app/jni/CMakeLists.txt
+          sed -i 's/project(Sonic3AIR)/project(GreenHillRevisited)/' $C
+          sed -i 's#Oxygen/sonic3air/source/sonic3air/\*\.cpp#Oxygen/oxygenengine/source/engineapp/*.cpp#' $C
+          sed -i '/include_directories(.*sonic3air\/source)/d' $C
+          sed -i 's/>[^<]*<\/string>/>Sonic 1 GHR motor<\/string>/' $D/app/src/main/res/values/strings.xml
+          sed -i 's/minSdkVersion 23/applicationId "org.sonic1ghr.motor"\n        minSdkVersion 23/' $D/app/build.gradle
+          sed -i "s/abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'/abiFilters 'arm64-v8a'/" $D/app/build.gradle
+          A=$D/app/src/main/assets
+          rm -rf $A && mkdir -p $A
+          cp -r Oxygen/oxygenengine/data Oxygen/oxygenengine/config.json $A/
+          sed -i '/^\s*"LoadProject"/d' $A/config.json
+      - name: Compilar
+        run: |
+          cd Oxygen/oxygenengine/build/_android
+          bash gradlew assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-motor
+          path: Oxygen/oxygenengine/build/_android/app/build/outputs/apk/debug/*.apk
